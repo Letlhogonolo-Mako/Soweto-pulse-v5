@@ -54,7 +54,7 @@ def get_closes(symbol):
     try:
         stooq_map = {"GC=F":"gc.f", "^DJI":"^dji", "^NDX":"^ndx", "EURUSD=X":"eurusd", "GBPUSD=X":"gbpusd"}
         s = stooq_map.get(symbol, "gc.f")
-        url = f"https://stooq.com/q/d/l/?s={s}&i=60"
+        url = f"https://stooq.com/q/d/l/?s={s}&i=d"
         txt = requests.get(url, headers={"User-Agent":"Mozilla/5.0"}, timeout=10).text.strip().splitlines()
         closes = []
         for line in txt[1:]:
