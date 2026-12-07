@@ -14,8 +14,7 @@ CHAT_FILE = "chat_id.txt"
 
 NEWS_EVENTS = {
     "2026-12-10": "CPI - Inflation. Higher = Gold DOWN, Lower = Gold UP.",
-    "2026-12-11": "ECB + US PPI - Volatility on EURUSD + GOLD.",
-}
+    "2026-12-11": "ECB + US PPI - Volatility on EURUSD + GOLD.",}
 
 def get_closes(symbol):
     import urllib.parse
