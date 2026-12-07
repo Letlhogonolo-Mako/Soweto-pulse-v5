@@ -17,37 +17,38 @@ NEWS_EVENTS = {
     "2026-12-11": "ECB + US PPI - Volatility on EURUSD + GOLD.",}
 
 def get_closes(symbol):
-    import urllib.parse
-    # Map to Binance for GOLD / FOREX / BTC - Binance NEVER blocks Render
-    bmap = {"GC=F":"PAXGUSDT", "EURUSD=X":"EURUSDT", "GBPUSD=X":"GBPUSDT", "BTC-USD":"BTCUSDT"}
-    if symbol in bmap:
+    # FAST + WORKS ON RENDER US - Binance Vision mirror, no 451 block
+    s = str(symbol).upper()
+    # Accept ANY name your file uses - GOLD, XAUUSD, GC=F, etc.
+    if "GOLD" in s or "XAU" in s or "GC" in s:
+        bsym = "PAXGUSDT"
+    elif "EUR" in s:
+        bsym = "EURUSDT"
+    elif "GBP" in s:
+        bsym = "GBPUSDT"
+    elif "BTC" in s:
+        bsym = "BTCUSDT"
+    elif "US30" in s or "DJI" in s or "USTECH" in s or "NAS" in s or "NDX" in s or "US100" in s:
+        bsym = None  # indices below
+    else:
+        bsym = None
+
+    if bsym:
         try:
-            j = requests.get(f"https://api.binance.com/api/v3/klines?symbol={bmap[symbol]}&interval=1h&limit=60", timeout=8).json()
+            j = requests.get(f"https://data-api.binance.vision/api/v3/klines?symbol={bsym}&interval=15m&limit=60", timeout=6).json()
             closes = [float(k[4]) for k in j]
             if len(closes) >= 25:
                 return closes
         except: pass
-    # US30 / NAS100 - Stooq via proxy (Stooq allows bots, Yahoo doesn't)
+
+    # US30 / NAS100 / USTech - use Stooq via proxy, no Yahoo
     try:
-        smap = {"^DJI":"^dji", "^NDX":"^ndx", "GC=F":"gc.f"}
-        s = smap.get(symbol, "gc.f")
-        stooq_url = f"https://stooq.com/q/d/l/?s={s}&i=d"
+        import urllib.parse
+        smap = {"US30":"^dji", "DJI":"^dji", "NAS100":"^ndx", "NDX":"^ndx", "USTECH":"^ndx", "US100":"^ndx"}
+        key = "US30" if "US30" in s or "DJI" in s else "NAS100"
+        stooq_url = f"https://stooq.com/q/d/l/?s={smap[key]}&i=d"
         enc = urllib.parse.quote(stooq_url, safe='')
-        txt = requests.get(f"https://api.allorigins.win/raw?url={enc}", timeout=8).text.strip().splitlines()
-        closes = []
-        for line in txt[1:]:
-            p = line.split(",")
-            if len(p) >= 5:
-                try: closes.append(float(p[4]))
-                except: pass
-        if len(closes) >= 25:
-            return closes[-60:]
-    except: pass
-    # Last try - Stooq direct
-    try:
-        smap = {"^DJI":"^dji", "^NDX":"^ndx", "GC=F":"gc.f"}
-        s = smap.get(symbol, "gc.f")
-        txt = requests.get(f"https://stooq.com/q/d/l/?s={s}&i=d", headers={"User-Agent":"Mozilla/5.0"}, timeout=8).text.strip().splitlines()
+        txt = requests.get(f"https://api.allorigins.win/raw?url={enc}", timeout=6).text.strip().splitlines()
         closes = []
         for line in txt[1:]:
             p = line.split(",")
@@ -60,13 +61,7 @@ def get_closes(symbol):
     return None
 
 def get_live_price(symbol, name):
-    bmap = {"GC=F":"PAXGUSDT", "EURUSD=X":"EURUSDT", "GBPUSD=X":"GBPUSDT", "BTC-USD":"BTCUSDT"}
-    if symbol in bmap:
-        try:
-            j = requests.get(f"https://api.binance.com/api/v3/ticker/price?symbol={bmap[symbol]}", timeout=8).json()
-            return float(j["price"])
-        except: pass
-    # US30 / NAS100 - use last close as live
+    # FAST - reuse closes, no 2nd slow call
     try:
         closes = get_closes(symbol)
         if closes:
