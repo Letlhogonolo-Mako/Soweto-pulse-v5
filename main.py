@@ -33,21 +33,21 @@ PAIRS = {
 
 # --- V6 DATA - 4 SOURCES ---
 def get_closes(symbol):
-    # 1. Yahoo query2 + query1
-    for base in ["query2.finance.yahoo.com", "query1.finance.yahoo.com"]:
-        try:
-            url = f"https://{base}/v8/finance/chart/{symbol}?range=5d&interval=1h"
-            r = requests.get(url, headers={"User-Agent":"Mozilla/5.0"}, timeout=10).json()
-            c = r["chart"]["result"][0]["indicators"]["quote"][0]["close"]
-            closes = [x for x in c if x is not None]
-            if len(closes) >= 25:
-                return closes
-        except: continue
-    # 2. Stooq Daily - works on Render
+    # V7 - via AllOrigins proxy so Render is not blocked
+    try:
+        yahoo_url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range=5d&interval=1h"
+        url = f"https://api.allorigins.win/raw?url={yahoo_url}"
+        r = requests.get(url, timeout=8).json()
+        c = r["chart"]["result"][0]["indicators"]["quote"][0]["close"]
+        closes = [x for x in c if x is not None]
+        if len(closes) >= 25:
+            return closes
+    except: pass
+    # Direct Stooq daily as backup
     try:
         m = {"GC=F":"gc.f", "^DJI":"^dji", "^NDX":"^ndx", "EURUSD=X":"eurusd", "GBPUSD=X":"gbpusd"}
         s = m.get(symbol, "gc.f")
-        txt = requests.get(f"https://stooq.com/q/d/l/?s={s}&i=d", headers={"User-Agent":"Mozilla/5.0"}, timeout=10).text.strip().splitlines()
+        txt = requests.get(f"https://stooq.com/q/d/l/?s={s}&i=d", headers={"User-Agent":"Mozilla/5.0"}, timeout=8).text.strip().splitlines()
         closes = []
         for line in txt[1:]:
             p = line.split(",")
@@ -60,26 +60,21 @@ def get_closes(symbol):
     return None
 
 def get_live_price(symbol, name):
-    # 3. GoldPrice.org for GOLD
+    # GOLD via proxy
     if name == "GOLD":
         try:
-            j = requests.get("https://data-asg.goldprice.org/dbXRates/USD", timeout=10).json()
-            p = float(j["items"][0]["curr"] if "items" in j else j["items"][0]["curr"])
-            return p
-        except:
-            try:
-                j = requests.get("https://data-asg.goldprice.org/dbXRates/USD", timeout=10).json()
-                return float(j["items"][0]["curr"])
-            except: pass
-    # 4. Stooq last close as live price
+            url = "https://api.allorigins.win/raw?url=https://data-asg.goldprice.org/dbXRates/USD"
+            j = requests.get(url, timeout=8).json()
+            p = float(j["items"][0]["xauPrice"])
+            if p > 100:
+                return p
+        except: pass
     try:
         m = {"GC=F":"gc.f", "^DJI":"^dji", "^NDX":"^ndx", "EURUSD=X":"eurusd", "GBPUSD=X":"gbpusd"}
         s = m.get(symbol, "gc.f")
-        txt = requests.get(f"https://stooq.com/q/l/?s={s}&f=sd2t2ohlcv&h&e=csv", headers={"User-Agent":"Mozilla/5.0"}, timeout=10).text.strip().splitlines()
+        txt = requests.get(f"https://stooq.com/q/d/l/?s={s}&i=d", headers={"User-Agent":"Mozilla/5.0"}, timeout=8).text.strip().splitlines()
         if len(txt) >= 2:
-            p = txt[1].split(",")
-            # Stooq l/? format: Symbol,Date,Time,Open,High,Low,Close,Volume
-            return float(p[6])
+            return float(txt[-1].split(",")[4])
     except: pass
     return None
 
