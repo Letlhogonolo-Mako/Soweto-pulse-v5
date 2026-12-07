@@ -39,13 +39,33 @@ PAIRS = {
 }
 
 def get_closes(symbol):
+    # Try Yahoo query2 then query1
+    for base in ["query2.finance.yahoo.com", "query1.finance.yahoo.com"]:
+        try:
+            url = f"https://{base}/v8/finance/chart/{symbol}?range=5d&interval=1h"
+            r = requests.get(url, headers={"User-Agent":"Mozilla/5.0"}, timeout=10).json()
+            c = r["chart"]["result"][0]["indicators"]["quote"][0]["close"]
+            closes = [x for x in c if x is not None]
+            if len(closes) >= 25:
+                return closes
+        except:
+            continue
+    # Fallback: Stooq - free, not blocked on Render
     try:
-        url = f"https://query2.finance.yahoo.com/v8/finance/chart/{symbol}?range=5d&interval=1h"
-        r = requests.get(url, headers={"User-Agent":"Mozilla/5.0"}, timeout=10).json()
-        c = r["chart"]["result"][0]["indicators"]["quote"][0]["close"]
-        return [x for x in c if x is not None]
+        stooq_map = {"GC=F":"gc.f", "^DJI":"^dji", "^NDX":"^ndx", "EURUSD=X":"eurusd", "GBPUSD=X":"gbpusd"}
+        s = stooq_map.get(symbol, "gc.f")
+        url = f"https://stooq.com/q/d/l/?s={s}&i=60"
+        txt = requests.get(url, headers={"User-Agent":"Mozilla/5.0"}, timeout=10).text.strip().splitlines()
+        closes = []
+        for line in txt[1:]:
+            parts = line.split(",")
+            if len(parts) >= 5:
+                closes.append(float(parts[4]))
+        if len(closes) >= 25:
+            return closes
     except:
-        return None
+        pass
+    return None
 
 def ema(data, period):
     k = 2/(period+1)
