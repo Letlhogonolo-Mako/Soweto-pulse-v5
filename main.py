@@ -1,3 +1,10 @@
+import os, threading 
+from http.server import BaseHTTPRequestHandler, HTTPServer
+def _keep alive():
+
+...
+threading. Thread(target=keep_alive, daemon=True).start()
+
 from zoneinfo import ZoneInfo
 SA = ZoneInfo("Africa/Johannesburg")
 
