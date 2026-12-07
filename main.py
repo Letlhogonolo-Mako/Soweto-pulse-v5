@@ -16,65 +16,44 @@ NEWS_EVENTS = {
     "2026-12-10": "CPI - Inflation. Higher = Gold DOWN, Lower = Gold UP.",
     "2026-12-11": "ECB + US PPI - Volatility on EURUSD + GOLD.",
 }
-def get_news_warning():
-    try:
-        today = datetime.datetime.now(SA).strftime("%Y-%m-%d")
-        return NEWS_EVENTS.get(today, "")
-    except: return ""
 
-PAIRS = {
-    "gold": ("GC=F", "GOLD"),
-    "us30": ("^DJI", "US30"),
-    "nas100": ("^NDX", "NAS100"),
-    "ustech": ("^NDX", "USTech"),
-    "eurusd": ("EURUSD=X", "EURUSD"),
-    "gbpusd": ("GBPUSD=X", "GBPUSD"),
-}
-
-# --- V6 DATA - 4 SOURCES ---
 def get_closes(symbol):
-    # V7 - via AllOrigins proxy so Render is not blocked
+    import urllib.parse
     try:
         yahoo_url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range=5d&interval=1h"
-        url = f"https://api.allorigins.win/raw?url={yahoo_url}"
-        r = requests.get(url, timeout=3).json()
+        enc = urllib.parse.quote(yahoo_url, safe='')
+        r = requests.get(f"https://api.allorigins.win/raw?url={enc}", timeout=8).json()
         c = r["chart"]["result"][0]["indicators"]["quote"][0]["close"]
         closes = [x for x in c if x is not None]
         if len(closes) >= 25:
             return closes
     except: pass
-    # Direct Stooq daily as backup
     try:
-        m = {"GC=F":"gc.f", "^DJI":"^dji", "^NDX":"^ndx", "EURUSD=X":"eurusd", "GBPUSD=X":"gbpusd"}
-        s = m.get(symbol, "gc.f")
-        txt = requests.get(f"https://stooq.com/q/d/l/?s={s}&i=d", headers={"User-Agent":"Mozilla/5.0"}, timeout=8).text.strip().splitlines()
-        closes = []
-        for line in txt[1:]:
-            p = line.split(",")
-            if len(p) >= 5:
-                try: closes.append(float(p[4]))
-                except: pass
+        # Codetabs proxy as 2nd proxy
+        yahoo_url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range=5d&interval=1h"
+        enc = urllib.parse.quote(yahoo_url, safe='')
+        r = requests.get(f"https://api.codetabs.com/v1/proxy?quest={enc}", timeout=8).json()
+        c = r["chart"]["result"][0]["indicators"]["quote"][0]["close"]
+        closes = [x for x in c if x is not None]
         if len(closes) >= 25:
-            return closes[-60:]
+            return closes
     except: pass
     return None
 
 def get_live_price(symbol, name):
-    # GOLD via proxy
+    import urllib.parse
     if name == "GOLD":
         try:
-            url = "https://api.allorigins.win/raw?url=https://data-asg.goldprice.org/dbXRates/USD"
-            j = requests.get(url, timeout=8).json()
+            enc = urllib.parse.quote("https://data-asg.goldprice.org/dbXRates/USD", safe='')
+            j = requests.get(f"https://api.allorigins.win/raw?url={enc}", timeout=8).json()
             p = float(j["items"][0]["xauPrice"])
             if p > 100:
                 return p
         except: pass
     try:
-        m = {"GC=F":"gc.f", "^DJI":"^dji", "^NDX":"^ndx", "EURUSD=X":"eurusd", "GBPUSD=X":"gbpusd"}
-        s = m.get(symbol, "gc.f")
-        txt = requests.get(f"https://stooq.com/q/d/l/?s={s}&i=d", headers={"User-Agent":"Mozilla/5.0"}, timeout=8).text.strip().splitlines()
-        if len(txt) >= 2:
-            return float(txt[-1].split(",")[4])
+        closes = get_closes(symbol)
+        if closes:
+            return closes[-1]
     except: pass
     return None
 
