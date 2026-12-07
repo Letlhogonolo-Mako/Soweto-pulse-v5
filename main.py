@@ -18,44 +18,62 @@ NEWS_EVENTS = {
 
 def get_closes(symbol):
     import urllib.parse
+    # Map to Binance for GOLD / FOREX / BTC - Binance NEVER blocks Render
+    bmap = {"GC=F":"PAXGUSDT", "EURUSD=X":"EURUSDT", "GBPUSD=X":"GBPUSDT", "BTC-USD":"BTCUSDT"}
+    if symbol in bmap:
+        try:
+            j = requests.get(f"https://api.binance.com/api/v3/klines?symbol={bmap[symbol]}&interval=1h&limit=60", timeout=8).json()
+            closes = [float(k[4]) for k in j]
+            if len(closes) >= 25:
+                return closes
+        except: pass
+    # US30 / NAS100 - Stooq via proxy (Stooq allows bots, Yahoo doesn't)
     try:
-        yahoo_url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range=5d&interval=1h"
-        enc = urllib.parse.quote(yahoo_url, safe='')
-        r = requests.get(f"https://api.allorigins.win/raw?url={enc}", timeout=8).json()
-        c = r["chart"]["result"][0]["indicators"]["quote"][0]["close"]
-        closes = [x for x in c if x is not None]
+        smap = {"^DJI":"^dji", "^NDX":"^ndx", "GC=F":"gc.f"}
+        s = smap.get(symbol, "gc.f")
+        stooq_url = f"https://stooq.com/q/d/l/?s={s}&i=d"
+        enc = urllib.parse.quote(stooq_url, safe='')
+        txt = requests.get(f"https://api.allorigins.win/raw?url={enc}", timeout=8).text.strip().splitlines()
+        closes = []
+        for line in txt[1:]:
+            p = line.split(",")
+            if len(p) >= 5:
+                try: closes.append(float(p[4]))
+                except: pass
         if len(closes) >= 25:
-            return closes
+            return closes[-60:]
     except: pass
+    # Last try - Stooq direct
     try:
-        # Codetabs proxy as 2nd proxy
-        yahoo_url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range=5d&interval=1h"
-        enc = urllib.parse.quote(yahoo_url, safe='')
-        r = requests.get(f"https://api.codetabs.com/v1/proxy?quest={enc}", timeout=8).json()
-        c = r["chart"]["result"][0]["indicators"]["quote"][0]["close"]
-        closes = [x for x in c if x is not None]
+        smap = {"^DJI":"^dji", "^NDX":"^ndx", "GC=F":"gc.f"}
+        s = smap.get(symbol, "gc.f")
+        txt = requests.get(f"https://stooq.com/q/d/l/?s={s}&i=d", headers={"User-Agent":"Mozilla/5.0"}, timeout=8).text.strip().splitlines()
+        closes = []
+        for line in txt[1:]:
+            p = line.split(",")
+            if len(p) >= 5:
+                try: closes.append(float(p[4]))
+                except: pass
         if len(closes) >= 25:
-            return closes
+            return closes[-60:]
     except: pass
     return None
 
 def get_live_price(symbol, name):
-    import urllib.parse
-    if name == "GOLD":
+    bmap = {"GC=F":"PAXGUSDT", "EURUSD=X":"EURUSDT", "GBPUSD=X":"GBPUSDT", "BTC-USD":"BTCUSDT"}
+    if symbol in bmap:
         try:
-            enc = urllib.parse.quote("https://data-asg.goldprice.org/dbXRates/USD", safe='')
-            j = requests.get(f"https://api.allorigins.win/raw?url={enc}", timeout=8).json()
-            p = float(j["items"][0]["xauPrice"])
-            if p > 100:
-                return p
+            j = requests.get(f"https://api.binance.com/api/v3/ticker/price?symbol={bmap[symbol]}", timeout=8).json()
+            return float(j["price"])
         except: pass
+    # US30 / NAS100 - use last close as live
     try:
         closes = get_closes(symbol)
         if closes:
             return closes[-1]
     except: pass
     return None
-
+    
 def ema(data, period):
     k = 2/(period+1)
     e = sum(data[:period])/period
