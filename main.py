@@ -1,9 +1,8 @@
-import os, threading 
+import os, threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 def _keep_alive():
-
-...
-threading. Thread(target=_keep_alive, daemon=True).start()
+    HTTPServer(("0.0.0.0", int(os.environ.get("PORT", 10000))), BaseHTTPRequestHandler).serve_forever()
+threading.Thread(target=_keep_alive, daemon=True).start()
 
 from zoneinfo import ZoneInfo
 SA = ZoneInfo("Africa/Johannesburg")
