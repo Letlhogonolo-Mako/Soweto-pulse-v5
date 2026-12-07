@@ -1,6 +1,6 @@
 import os, threading 
 from http.server import BaseHTTPRequestHandler, HTTPServer
-def _keep alive():
+def _keep_alive():
 
 ...
 threading. Thread(target=keep_alive, daemon=True).start()
