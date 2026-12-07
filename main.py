@@ -37,7 +37,7 @@ def get_closes(symbol):
     try:
         yahoo_url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range=5d&interval=1h"
         url = f"https://api.allorigins.win/raw?url={yahoo_url}"
-        r = requests.get(url, timeout=8).json()
+        r = requests.get(url, timeout=3).json()
         c = r["chart"]["result"][0]["indicators"]["quote"][0]["close"]
         closes = [x for x in c if x is not None]
         if len(closes) >= 25:
