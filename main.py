@@ -97,37 +97,97 @@ def rsi(data, period=14):
 
 def build_signal(symbol, name):
     closes = get_closes(symbol)
-    now = datetime.datetime.now(SA).strftime("%H:%M %d %b SA Time")
-    # V6: NEVER FAIL - if no history, use live price
-    if not closes or len(closes) < 25:
-        price = get_live_price(symbol, name)
-        if not price:
-            return f"🔥 {name} SIGNAL 🔥\n🕐 {now}\n\n⚠️ Live feed busy - price source retrying.\nTry /{name.lower()} again in 30 sec."
-        # Build signal from live price - EMA = price, RSI neutral
-        e9 = price; e21 = price; r = 50.0
-        side = "BUY"; conf = "MEDIUM"
-        step = price*0.0008 if "USD" in name else price*0.0012
-        sl = price-step; tp1 = price+step*1.3; tp2 = price+step*2.0; tp3 = price+step*3.0
-        dec = 5 if "USD" in name else 2
-        return (f"🔥 {name} SIGNAL 🔥\n🕐 {now}\n\n🟢 {side} {name} [LIVE]\nConfidence: {conf}\n\n🎯 ENTRY: {price:,.{dec}f}\n🛑 SL: {sl:,.{dec}f}\n✅ TP1: {tp1:,.{dec}f}\n✅ TP2: {tp2:,.{dec}f}\n🚀 TP3: {tp3:,.{dec}f}\n\n📐 RSI: {r:.1f} | EMA9: {e9:,.{dec}f} | EMA21: {e21:,.{dec}f}\n💡 Move SL to breakeven at TP1.\n⚠️ 1-2% risk only. Not financial advice.")
-    price=closes[-1]; e9=ema(closes,9); e21=ema(closes,21); r=rsi(closes)
-    # V6 Logic: Trend + RSI
-    if price>e9 and price>e21:
-        side="BUY"; conf="HIGH" if 45<r<65 else "MEDIUM"
-    elif price<e9 and price<e21:
-        side="SELL"; conf="HIGH" if 35<r<55 else "MEDIUM"
+    live = get_live_price(symbol, name)
+    if not closes or not live:
+        return "⏳ Live feed busy - retry in 30s"
+
+    import numpy as np
+    c = np.array(closes, dtype=float)
+    price = float(live)
+
+    # --- INTELLIGENT ENGINE ---
+    # 1. Trend - EMA 9 vs EMA 21 vs EMA 50
+    def ema(arr, n):
+        k = 2/(n+1)
+        e = arr[0]
+        out = []
+        for x in arr:
+            e = x*k + e*(1-k)
+            out.append(e)
+        return np.array(out)
+    ema9 = ema(c, 9)[-1]
+    ema21 = ema(c, 21)[-1]
+    ema50 = ema(c, 50)[-1] if len(c) >= 50 else ema(c, len(c)-1)[-1]
+
+    # 2. RSI 14
+    diff = np.diff(c)
+    gain = np.where(diff > 0, diff, 0)
+    loss = np.where(diff < 0, -diff, 0)
+    avg_gain = np.mean(gain[-14:])
+    avg_loss = np.mean(loss[-14:])
+    rs = avg_gain / (avg_loss + 1e-9)
+    rsi = 100 - (100 / (1 + rs))
+
+    # 3. MACD
+    macd_line = ema(c, 12) - ema(c, 26)
+    signal_line = ema(macd_line, 9)
+    macd = macd_line[-1] - signal_line[-1]
+
+    # 4. Volatility - ATR style for SL/TP
+    atr = np.mean(np.abs(np.diff(c)[-14:]))
+    if atr == 0:
+        atr = price * 0.001
+
+    # --- SCORING ---
+    score = 0
+    if ema9 > ema21: score += 2
+    if ema21 > ema50: score += 2
+    if price > ema21: score += 1
+    if macd > 0: score += 2
+    if rsi > 50 and rsi < 70: score += 1
+    if rsi < 30: score += 2  # oversold bounce
+    if rsi > 70: score -= 2  # overbought
+
+    if score >= 4:
+        bias = "BUY"
+        emoji = "🟢"
+        weather = "☀️ SUNNY - Bulls in Control"
+        sl = price - atr * 1.5
+        tp1 = price + atr * 1.5
+        tp2 = price + atr * 3.0
+    elif score <= -1:
+        bias = "SELL"
+        emoji = "🔴"
+        weather = "🌧️ STORMY - Bears in Control"
+        sl = price + atr * 1.5
+        tp1 = price - atr * 1.5
+        tp2 = price - atr * 3.0
     else:
-        side="BUY" if price>e21 else "SELL"; conf="MEDIUM"
-    step = price*0.0008 if "USD" in name else price*0.0012
-    if side=="BUY":
-        sl=price-step; tp1=price+step*1.3; tp2=price+step*2.0; tp3=price+step*3.0
-    else:
-        sl=price+step; tp1=price-step*1.3; tp2=price-step*2.0; tp3=price-step*3.0
-    dec=5 if "USD" in name else 2
-    dot="🟢" if side=="BUY" else "🔴"
-    warn = get_news_warning()
-    warn_txt = f"\n🚨 TODAY: {warn}\n" if warn else ""
-    return (f"🔥 {name} SIGNAL 🔥\n🕐 {now}\n\n{dot} {side} {name}\nConfidence: {conf}\n{warn_txt}\n🎯 ENTRY: {price:,.{dec}f}\n🛑 SL: {sl:,.{dec}f}\n✅ TP1: {tp1:,.{dec}f}\n✅ TP2: {tp2:,.{dec}f}\n🚀 TP3: {tp3:,.{dec}f}\n\n📐 RSI: {r:.1f} | EMA9: {e9:,.{dec}f} | EMA21: {e21:,.{dec}f}\n💡 Move SL to breakeven at TP1.\n⚠️ 1-2% risk only. Not financial advice.")
+        bias = "WAIT"
+        emoji = "🟡"
+        weather = "🌥️ CLOUDY - No Clear Direction"
+        sl = price - atr * 1.5
+        tp1 = price + atr * 1.5
+        tp2 = price + atr * 3.0
+
+    conf = min(92, max(55, 55 + abs(score)*5))
+
+    # Format decimals by asset
+    dec = 2 if "GOLD" in name.upper() or "BTC" in name.upper() or "US30" in name.upper() or "USTECH" in name.upper() else 5
+    if "BTC" in name.upper():
+        dec = 1
+
+    return (
+        f"{emoji} **{name} - {bias}**\n"
+        f"🌦️ Weather: {weather}\n"
+        f"💰 Price: {price:,.{dec}f}\n"
+        f"📊 RSI: {rsi:.1f} | MACD: {'Bullish' if macd>0 else 'Bearish'} | Trend: {'Up' if ema9>ema21 else 'Down'}\n"
+        f"🎯 Confidence: {conf}%\n\n"
+        f"🛑 Stop Loss: {sl:,.{dec}f}\n"
+        f"✅ Take Profit 1: {tp1:,.{dec}f}\n"
+        f"✅ Take Profit 2: {tp2:,.{dec}f}\n\n"
+        f"⚠️ Not financial advice - trade with risk management"
+    )
 
 WELCOME = ("🔥 SOWETO PULSE V6 🔥\n\n✅ AUTO-ALERTS ON!\n• 09:00 Morning Briefing\n• Auto signals 10:00-19:00\n• RED news warnings\n• NY Open alert 15:30\n\nCommands:\n/gold - GOLD Signal\n/us30 - US30 Signal\n/nas100 - NAS100 Signal\n/ustech - USTech Signal\n/eurusd - EURUSD Signal\n/gbpusd - GBPUSD Signal\n/market - All 6\n/news - Today's News\n/alerts - Check alerts\n/session - Sessions\n/risk - Risk Rules")
 
