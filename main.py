@@ -12,6 +12,16 @@ from telegram.ext import ApplicationBuilder, CommandHandler, ContextTypes
 TOKEN = os.getenv("BOT_TOKEN")
 CHAT_FILE = "chat_id.txt"
 
+PAIRS = {
+    "gold": ("GC=F", "GOLD"),
+    "us30": ("^DJI", "US30"),
+    "nas100": ("^NDX", "NAS100"),
+    "ustech": ("^NDX", "USTech"),
+    "eurusd": ("EURUSD=X", "EURUSD"),
+    "gbpusd": ("GBPUSD=X", "GBPUSD"),
+    "btcusd": ("BTC-USD", "BTCUSD"),
+}
+
 NEWS_EVENTS = {
     "2026-12-10": "CPI - Inflation. Higher = Gold DOWN, Lower = Gold UP.",
     "2026-12-11": "ECB + US PPI - Volatility on EURUSD + GOLD.",}
