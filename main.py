@@ -3,7 +3,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 def _keep_alive():
 
 ...
-threading. Thread(target=keep_alive, daemon=True).start()
+threading. Thread(target=_keep_alive, daemon=True).start()
 
 from zoneinfo import ZoneInfo
 SA = ZoneInfo("Africa/Johannesburg")
