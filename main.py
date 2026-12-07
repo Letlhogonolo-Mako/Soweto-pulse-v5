@@ -34,7 +34,7 @@ PAIRS = {
 
 def get_closes(symbol):
     try:
-        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range=5d&interval=1h"
+        url = f"https://query2.finance.yahoo.com/v8/finance/chart/{symbol}?range=5d&interval=1h"
         r = requests.get(url, headers={"User-Agent":"Mozilla/5.0"}, timeout=10).json()
         c = r["chart"]["result"][0]["indicators"]["quote"][0]["close"]
         return [x for x in c if x is not None]
