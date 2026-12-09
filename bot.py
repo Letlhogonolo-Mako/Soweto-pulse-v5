@@ -6,6 +6,23 @@ BOT_TOKEN = os.getenv("BOT_TOKEN")
 bot = telebot.TeleBot(BOT_TOKEN)
 SA_TZ = pytz.timezone("Africa/Johannesburg")
 
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+class H(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b"Bot is alive")
+    def log_message(self, *a):
+        pass
+def _run_web():
+    try:
+        port = int(os.getenv("PORT", "10000"))
+        HTTPServer(("0.0.0.0", port), H).serve_forever()
+    except Exception as e:
+        print("Web server error:", e)
+threading.Thread(target=_run_web, daemon=True).start()
+
 PAIRS = {
     "GOLD": ("GC=F", 0.1),
     "SILVER": ("SI=F", 0.01),
