@@ -1,110 +1,207 @@
-import requests, telebot
-from datetime import datetime, timezone, timedelta
+import os, requests, telebot
+from datetime import datetime
+import pytz
 
-TOKEN = "9211892715:AAGMAJiQfHncdKjCdQRI-HsFO7HkJyFdyiA"
-bot = telebot.TeleBot(TOKEN, parse_mode="Markdown")
-SA_TZ = timezone(timedelta(hours=2))
+BOT_TOKEN = os.getenv("BOT_TOKEN")
+bot = telebot.TeleBot(BOT_TOKEN)
+SA_TZ = pytz.timezone("Africa/Johannesburg")
 
 PAIRS = {
-    "gold": ("GC=F", "GOLD"),
-    "us30": ("^DJI", "US30"),
-    "nas100": ("^IXIC", "NAS100"),
-    "eurusd": ("EURUSD=X", "EURUSD"),
-    "gbpusd": ("GBPUSD=X", "GBPUSD"),
-    "btc": ("BTC-USD", "BTC"),
+    "GOLD": ("GC=F", 0.1),
+    "US30": ("^DJI", 1),
+    "NAS100": ("^NDX", 1),
+    "USTECH": ("^NDX", 1),
+    "EURUSD": ("EURUSD=X", 0.0001),
+    "GBPUSD": ("GBPUSD=X", 0.0001),
 }
 
-def get_closes(symbol):
-    # Yahoo Chart JSON - no yfinance needed, works on Termux
-    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range=1d&interval=15m"
-    headers = {"User-Agent": "Mozilla/5.0"}
+def get_data(symbol, range_="5d", interval="15m"):
+    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range={range_}&interval={interval}"
+    r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=15).json()
+    res = r["chart"]["result"][0]
+    q = res["indicators"]["quote"][0]
+    closes = [c for c in q["close"] if c is not None]
+    highs = [h for h in q["high"] if h is not None]
+    lows = [l for l in q["low"] if l is not None]
+    vols = [v for v in q.get("volume", []) if v is not None] if q.get("volume") else []
+    return closes, highs, lows, vols
+
+def ema(closes, p):
+    if len(closes) < p: return closes[-1]
+    k = 2/(p+1)
+    e = closes[-p]
+    for price in closes[-p:]:
+        e = price*k + e*(1-k)
+    return e
+
+def rsi_calc(closes, p=14):
+    if len(closes) < p+1: return 50
+    gains = []; losses = []
+    for i in range(1, p+1):
+        d = closes[-i] - closes[-i-1]
+        (gains if d > 0 else losses).append(abs(d))
+    ag = sum(gains)/p if gains else 0
+    al = sum(losses)/p if losses else 0.0001
+    return 100 - (100/(1+ag/al))
+
+def atr_calc(highs, lows, closes, p=14):
+    trs = []
+    for i in range(1, min(len(closes), p+1)):
+        trs.append(max(highs[-i]-lows[-i], abs(highs[-i]-closes[-i-1]), abs(lows[-i]-closes[-i-1])))
+    return sum(trs)/len(trs) if trs else closes[-1]*0.001
+
+def get_signal(name):
+    symbol, pip = PAIRS[name]
+    closes, highs, lows, vols = get_data(symbol)
     try:
-        r = requests.get(url, headers=headers, timeout=15)
-        j = r.json()
-        closes = j['chart']['result'][0]['indicators']['quote'][0]['close']
-        closes = [float(x) for x in closes if x is not None]
-        return closes
-    except Exception as e:
-        print("Yahoo fail:", e)
-        return None
+        closes_h, _, _, _ = get_data(symbol, "5d", "1h")
+        htf = "UP" if closes_h[-1] > ema(closes_h, 50) else "DOWN"
+    except:
+        htf = "UNKNOWN"
 
-def ema_calc(data, n):
-    k = 2/(n+1)
-    e = data[0]
-    out = []
-    for x in data:
-        e = x*k + e*(1-k)
-        out.append(e)
-    return out
+    price = closes[-1]
+    r = rsi_calc(closes)
+    e9 = ema(closes, 9); e21 = ema(closes, 21)
+    macd_val = ema(closes, 12) - ema(closes, 26)
+    a = atr_calc(highs, lows, closes)
+    support = min(lows[-50:]); resistance = max(highs[-50:])
+    sma20 = sum(closes[-20:])/20
+    vol_avg = sum(vols[-20:])/len(vols[-20:]) if len(vols) >= 20 and sum(vols[-20:]) > 0 else 0
+    vol_strong = vols[-1] > vol_avg*1.2 if vol_avg > 0 else False
 
-def build_signal(symbol, name):
-    closes = get_closes(symbol)
-    if not closes or len(closes) < 30:
-        return None
-    entry = closes[-1]
-    ema9 = ema_calc(closes, 9)[-1]
-    ema21 = ema_calc(closes, 21)[-1]
+    # --- 7 SMART CHECKS ---
+    buy = 0; sell = 0
+    reasons_buy = []; reasons_sell = []
 
-    # RSI 14 - plain python
-    diffs = [closes[i+1]-closes[i] for i in range(len(closes)-1)]
-    gains = [d if d>0 else 0 for d in diffs[-14:]]
-    losses = [-d if d<0 else 0 for d in diffs[-14:]]
-    avg_gain = sum(gains)/14
-    avg_loss = sum(losses)/14
-    rs = avg_gain / (avg_loss + 1e-9)
-    rsi = 100 - (100/(1+rs))
+    # 1. EMA Trend
+    if price > e9 > e21: buy+=1; reasons_buy.append("EMA Bullish")
+    if price < e9 < e21: sell+=1; reasons_sell.append("EMA Bearish")
+    # 2. MACD
+    if macd_val > 0: buy+=1; reasons_buy.append("MACD +")
+    if macd_val < 0: sell+=1; reasons_sell.append("MACD -")
+    # 3. RSI
+    if 50 < r < 68: buy+=1; reasons_buy.append("RSI Bull")
+    if 32 < r < 50: sell+=1; reasons_sell.append("RSI Bear")
+    # 4. Trend vs SMA20
+    if price > sma20: buy+=1
+    if price < sma20: sell+=1
+    # 5. HTF 1H
+    if htf == "UP": buy+=1; reasons_buy.append("HTF UP")
+    if htf == "DOWN": sell+=1; reasons_sell.append("HTF DOWN")
+    # 6. Support / Resistance Breakout
+    if price > resistance: buy+=1; reasons_buy.append("Breakout!")
+    if price < support: sell+=1; reasons_sell.append("Breakdown!")
+    # 7. Volume
+    if vol_strong and price > closes[-2]: buy+=1; reasons_buy.append("Volume Strong")
+    if vol_strong and price < closes[-2]: sell+=1; reasons_sell.append("Volume Strong")
 
-    # ATR - plain python
-    atrs = [abs(closes[i+1]-closes[i]) for i in range(len(closes)-1)]
-    atr = sum(atrs[-14:])/14
-    if atr == 0:
-        atr = entry*0.001
+    sl_dist = a*1.5; tp1_dist = a*2.0; tp2_dist = a*3.0; tp3_dist = a*4.5
+    now = datetime.now(SA_TZ).strftime('%H:%M %d %b')
 
-    if ema9 > ema21:
-        bias, dot = "BUY", "�"
-        sl = entry - atr*0.8
-        tp1 = entry + atr*1.0
-        tp2 = entry + atr*1.5
-        tp3 = entry + atr*2.2
-    else:
-        bias, dot = "SELL", "🔴"
-        sl = entry + atr*0.8
-        tp1 = entry - atr*1.0
-        tp2 = entry - atr*1.5
-        tp3 = entry - atr*2.2
+    if buy >= sell:
+        action = "BUY"; direction = "🟢 BUY"; entry = price
 
-    conf = "HIGH" if abs(ema9-ema21)/entry > 0.002 else "MEDIUM"
-    dec = 5 if "EUR" in name or "GBP" in name else 2
-    timestr = datetime.now(SA_TZ).strftime("%H:%M %d %b SA Time")
-    return (
-        f"🔥 {name} SIGNAL 🔥\n🕐 {timestr}\n\n"
-        f"{dot} {bias} {name}\nConfidence: {conf}\n\n"
-        f"🎯 ENTRY: {entry:,.{dec}f}\n🔴 SL: {sl:,.{dec}f}\n"
-        f"✅ TP1: {tp1:,.{dec}f}\n✅ TP2: {tp2:,.{dec}f}\n 🚀 TP3: {tp3:,.{dec}f}\n\n"
-        f"📐 RSI: {rsi:.1f} | EMA9: {ema9:,.{dec}f} | EMA21: {ema21:,.{dec}f}\n"
-        f"💡 Move SL to breakeven at TP1.\n⚠️ 1-2% risk only. Not financial advice."
-    )
 
-@bot.message_handler(commands=['start'])
-def start(m):
-    bot.reply_to(m, "🔥 SOWETO PULSE V5+ - FINAL BOSS 🔥\n ✅ AUTO-BOT\nTry: /gold /us30 /nas100 /eurusd /gbpusd /btc /market")
+On Wed, 9 Dec 2026, 08:45 Letlhogonolo Mako, <hlonimako0612@gmail.com> wrote:
+import os, requests, telebot
+from datetime import datetime
+import pytz
 
-@bot.message_handler(commands=['gold','us30','nas100','eurusd','gbpusd','btc'])
-def handle_one(m):
-    key = m.text.replace('/','').lower().split()[0].split('@')[0]
-    sym, name = PAIRS[key]
-    bot.send_message(m.chat.id, f"⏳ Scanning {name}...")
-    msg = build_signal(sym, name)
-    bot.send_message(m.chat.id, msg if msg else "⏳ Live feed busy - try again in 30s")
+BOT_TOKEN = os.getenv("BOT_TOKEN")
+bot = telebot.TeleBot(BOT_TOKEN)
+SA_TZ = pytz.timezone("Africa/Johannesburg")
 
-@bot.message_handler(commands=['market'])
-def handle_market(m):
-    bot.send_message(m.chat.id, "⏳ Scanning ALL...")
-    for key in ["gold","us30","nas100","eurusd","gbpusd"]:
-        sym, name = PAIRS[key]
-        msg = build_signal(sym, name)
-        if msg:
-            bot.send_message(m.chat.id, msg)
+PAIRS = {
+    "GOLD": ("GC=F", 0.1),
+    "US30": ("^DJI", 1),
+    "NAS100": ("^NDX", 1),
+    "USTECH": ("^NDX", 1),
+    "EURUSD": ("EURUSD=X", 0.0001),
+    "GBPUSD": ("GBPUSD=X", 0.0001),
+}
 
-print("Bot started - SOWETO PULSE V5+ on Termux")
-bot.infinity_polling(skip_pending=True)
+def get_data(symbol, range_="5d", interval="15m"):
+    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range={range_}&interval={interval}"
+    r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=15).json()
+    res = r["chart"]["result"][0]
+    q = res["indicators"]["quote"][0]
+    closes = [c for c in q["close"] if c is not None]
+    highs = [h for h in q["high"] if h is not None]
+    lows = [l for l in q["low"] if l is not None]
+    vols = [v for v in q.get("volume", []) if v is not None] if q.get("volume") else []
+    return closes, highs, lows, vols
+
+def ema(closes, p):
+    if len(closes) < p: return closes[-1]
+    k = 2/(p+1)
+    e = closes[-p]
+    for price in closes[-p:]:
+        e = price*k + e*(1-k)
+    return e
+
+def rsi_calc(closes, p=14):
+    if len(closes) < p+1: return 50
+    gains = []; losses = []
+    for i in range(1, p+1):
+        d = closes[-i] - closes[-i-1]
+        (gains if d > 0 else losses).append(abs(d))
+    ag = sum(gains)/p if gains else 0
+    al = sum(losses)/p if losses else 0.0001
+    return 100 - (100/(1+ag/al))
+
+def atr_calc(highs, lows, closes, p=14):
+    trs = []
+    for i in range(1, min(len(closes), p+1)):
+        trs.append(max(highs[-i]-lows[-i], abs(highs[-i]-closes[-i-1]), abs(lows[-i]-closes[-i-1])))
+    return sum(trs)/len(trs) if trs else closes[-1]*0.001
+
+def get_signal(name):
+    symbol, pip = PAIRS[name]
+    closes, highs, lows, vols = get_data(symbol)
+    try:
+        closes_h, _, _, _ = get_data(symbol, "5d", "1h")
+        htf = "UP" if closes_h[-1] > ema(closes_h, 50) else "DOWN"
+    except:
+        htf = "UNKNOWN"
+
+    price = closes[-1]
+    r = rsi_calc(closes)
+    e9 = ema(closes, 9); e21 = ema(closes, 21)
+    macd_val = ema(closes, 12) - ema(closes, 26)
+    a = atr_calc(highs, lows, closes)
+    support = min(lows[-50:]); resistance = max(highs[-50:])
+    sma20 = sum(closes[-20:])/20
+    vol_avg = sum(vols[-20:])/len(vols[-20:]) if len(vols) >= 20 and sum(vols[-20:]) > 0 else 0
+    vol_strong = vols[-1] > vol_avg*1.2 if vol_avg > 0 else False
+
+    # --- 7 SMART CHECKS ---
+    buy = 0; sell = 0
+    reasons_buy = []; reasons_sell = []
+
+    # 1. EMA Trend
+    if price > e9 > e21: buy+=1; reasons_buy.append("EMA Bullish")
+    if price < e9 < e21: sell+=1; reasons_sell.append("EMA Bearish")
+    # 2. MACD
+    if macd_val > 0: buy+=1; reasons_buy.append("MACD +")
+    if macd_val < 0: sell+=1; reasons_sell.append("MACD -")
+    # 3. RSI
+    if 50 < r < 68: buy+=1; reasons_buy.append("RSI Bull")
+    if 32 < r < 50: sell+=1; reasons_sell.append("RSI Bear")
+    # 4. Trend vs SMA20
+    if price > sma20: buy+=1
+    if price < sma20: sell+=1
+    # 5. HTF 1H
+    if htf == "UP": buy+=1; reasons_buy.append("HTF UP")
+    if htf == "DOWN": sell+=1; reasons_sell.append("HTF DOWN")
+    # 6. Support / Resistance Breakout
+    if price > resistance: buy+=1; reasons_buy.append("Breakout!")
+    if price < support: sell+=1; reasons_sell.append("Breakdown!")
+    # 7. Volume
+    if vol_strong and price > closes[-2]: buy+=1; reasons_buy.append("Volume Strong")
+    if vol_strong and price < closes[-2]: sell+=1; reasons_sell.append("Volume Strong")
+
+    sl_dist = a*1.5; tp1_dist = a*2.0; tp2_dist = a*3.0; tp3_dist = a*4.5
+    now = datetime.now(SA_TZ).strftime('%H:%M %d %b')
+
+    if buy >= sell:
+        action = "BUY"; direction = "🟢 BUY"; entry = price
