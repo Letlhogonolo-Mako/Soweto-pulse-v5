@@ -249,5 +249,5 @@ def send_one(m, name):
     except Exception as e:
         bot.reply_to(m, name + " error: " + str(e))
 @bot.message_handler(commands=['start'])
-def start
+def start(m):
         
