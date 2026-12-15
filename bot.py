@@ -250,4 +250,5 @@ def send_one(m, name):
         bot.reply_to(m, name + " error: " + str(e))
 @bot.message_handler(commands=['start'])
 def start(m):
+   CHAT_IDS.add(m.chat.id)
         
