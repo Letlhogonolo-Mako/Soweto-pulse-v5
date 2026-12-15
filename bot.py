@@ -250,39 +250,3 @@ def send_one(m, name):
         bot.reply_to(m, name + " error: " + str(e))
 @bot.message_handler(commands=['start'])
 def start
-
-On Tue, 15 Dec 2026, 04:19 Hloni Mako, <hlonimako0512@gmail.com> wrote:
-import threading
-from http.server import BaseHTTPRequestHandler, HTTPServer
-class H(BaseHTTPRequestHandler):
-    def do_GET(self):
-        self.send_response(200)
-        self.end_headers()
-        self.wfile.write(b"Bot is alive")
-    def log_message(self, *a):
-        pass
-def _run_web():
-    try:
-        port = int(os.getenv("PORT", "10000"))
-        HTTPServer(("0.0.0.0", port), H).serve_forever()
-    except Exception as e:
-        print("Web server error:", e)
-threading.Thread(target=_run_web, daemon=True).start()
-
-On Tue, 15 Dec 2026, 03:44 Hloni Mako, <hlonimako0512@gmail.com> wrote:
-import threading
-from http.server import BaseHTTPRequestHandler, HTTPServer
-class H(BaseHTTPRequestHandler):
-    def do_GET(self):
-        self.send_response(200)
-        self.end_headers()
-        self.wfile.write(b"Bot is alive")
-    def log_message(self, *a):
-        pass
-def _run_web():
-    try:
-        port = int(os.getenv("PORT", "10000"))
-        HTTPServer(("0.0.0.0", port), H).serve_forever()
-    except Exception as e:
-        print("Web server error:", e)
-threading.Thread(target=_run_web, daemon=True).start()
