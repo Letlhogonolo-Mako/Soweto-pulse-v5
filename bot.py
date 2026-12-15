@@ -1,11 +1,10 @@
-import os, requests, telebot, threading, time
+import os, requests, telebot, threading
 from datetime import datetime
 import pytz
 from http.server import BaseHTTPRequestHandler, HTTPServer
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 bot = telebot.TeleBot(BOT_TOKEN)
 SA_TZ = pytz.timezone("Africa/Johannesburg")
-# Keep Render alive
 class H(BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200)
@@ -37,7 +36,6 @@ PAIRS = {
     "ETH": ("ETH-USD", 1),
     "OIL": ("CL=F", 0.01),
 }
-CHAT_IDS = set()
 def get_data(symbol, range_="5d", interval="5m"):
     url = "https://query1.finance.yahoo.com/v8/finance/chart/" + symbol + "?range=" + range_ + "&interval=" + interval
     r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=15).json()
@@ -242,11 +240,118 @@ def get_signal(name):
     msg += "RULE: If price is already 20+ pips past ENTRY, DO NOT CHASE. Use PULLBACK ENTRY or SKIP."
     return msg
 def send_one(m, name):
-    CHAT_IDS.add(m.chat.id)
     bot.reply_to(m, "V6 Scanning " + name + "... 5M Fast")
     try:
         bot.reply_to(m, get_signal(name))
     except Exception as e:
         bot.reply_to(m, name + " error: " + str(e))
 @bot.message_handler(commands=['start'])
-def start
+def start_cmd(m):
+    txt = "SOWETO PULSE V6 EARLY - 5M\n\n"
+    txt += "FOREX: /eurusd /gbpusd /usdjpy /audusd /usdcad /usdzar\n"
+    txt += "GOLD & METALS: /gold /silver /oil\n"
+    txt += "INDICES: /us30 /nas100 /ustech /spx500\n"
+    txt += "CRYPTO: /btc /eth\n\n"
+    txt += "/market - Scan ALL\n"
+    txt += "/forex - Scan Forex Only\n"
+    txt += "/crypto - Scan Crypto Only\n"
+    txt += "/briefing - Morning Plan\n"
+    txt += "/money - How To Make Money\n"
+    txt += "/risk - Risk Rules"
+    bot.reply_to(m, txt)
+@bot.message_handler(commands=['gold'])
+def gold(m):
+    send_one(m, "GOLD")
+@bot.message_handler(commands=['silver'])
+def silver(m):
+    send_one(m, "SILVER")
+@bot.message_handler(commands=['oil'])
+def oil(m):
+    send_one(m, "OIL")
+@bot.message_handler(commands=['us30'])
+def us30(m):
+    send_one(m, "US30")
+@bot.message_handler(commands=['nas100'])
+def nas100(m):
+    send_one(m, "NAS100")
+@bot.message_handler(commands=['ustech'])
+def ustech(m):
+    send_one(m, "USTECH")
+@bot.message_handler(commands=['spx500'])
+def spx500(m):
+    send_one(m, "SPX500")
+@bot.message_handler(commands=['eurusd'])
+def eurusd(m):
+    send_one(m, "EURUSD")
+@bot.message_handler(commands=['gbpusd'])
+def gbpusd(m):
+    send_one(m, "GBPUSD")
+@bot.message_handler(commands=['usdjpy'])
+def usdjpy(m):
+    send_one(m, "USDJPY")
+@bot.message_handler(commands=['audusd'])
+def audusd(m):
+    send_one(m, "AUDUSD")
+@bot.message_handler(commands=['usdcad'])
+def usdcad(m):
+    send_one(m, "USDCAD")
+@bot.message_handler(commands=['usdzar'])
+def usdzar(m):
+    send_one(m, "USDZAR")
+@bot.message_handler(commands=['btc'])
+def btc(m):
+    send_one(m, "BTC")
+@bot.message_handler(commands=['eth'])
+def eth(m):
+    send_one(m, "ETH")
+@bot.message_handler(commands=['market', 'signal'])
+def market(m):
+    bot.reply_to(m, "Scanning ALL 15 markets - 5M...")
+    for n in ["GOLD", "SILVER", "US30", "NAS100", "SPX500", "EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "USDCAD", "USDZAR", "BTC", "ETH", "OIL"]:
+        try:
+            bot.reply_to(m, get_signal(n))
+        except Exception as e:
+            bot.reply_to(m, n + " error: " + str(e))
+@bot.message_handler(commands=['forex'])
+def forex(m):
+    bot.reply_to(m, "Scanning FOREX - 5M...")
+    for n in ["EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "USDCAD", "USDZAR"]:
+        try:
+            bot.reply_to(m, get_signal(n))
+        except Exception as e:
+            bot.reply_to(m, n + " error: " + str(e))
+@bot.message_handler(commands=['crypto'])
+def crypto(m):
+    bot.reply_to(m, "Scanning CRYPTO - 5M...")
+    for n in ["BTC", "ETH"]:
+        try:
+            bot.reply_to(m, get_signal(n))
+        except Exception as e:
+            bot.reply_to(m, n + " error: " + str(e))
+@bot.message_handler(commands=['briefing'])
+def briefing(m):
+    bot.reply_to(m, "MORNING BRIEFING - V6 EARLY\nScanning top 6 for today...")
+    for n in ["GOLD", "US30", "NAS100", "EURUSD", "GBPUSD", "BTC"]:
+        try:
+            bot.reply_to(m, get_signal(n))
+        except Exception as e:
+            bot.reply_to(m, n + " error: " + str(e))
+@bot.message_handler(commands=['money'])
+def money(m):
+    txt = "HOW TO MAKE MONEY - V6\n"
+    txt += "1. ONLY trade 8/9 or 9/9 = FULL LOT\n"
+    txt += "2. 6/9 or 7/9 = HALF LOT\n"
+    txt += "3. Below 5/9 = SKIP\n"
+    txt += "4. Best time: 10:00-19:00 SA time\n"
+    txt += "5. If price ran 20+ pips past ENTRY, DO NOT CHASE - Use PULLBACK ENTRY\n"
+    txt += "6. Signal valid 5 mins only - ask again for fresh price\n"
+    txt += "7. Risk 1-2% only\n"
+    txt += "8. Take 50% at TP1, move SL to breakeven\n"
+    txt += "9. Max 2 trades per day"
+    bot.reply_to(m, txt)
+@bot.message_handler(commands=['risk'])
+def risk(m):
+    bot.reply_to(m, "RISK RULES: 1-2% per trade. R1000 account = R10-R20 risk. 2 losses = STOP today.")
+print("V6 EARLY started...")
+bot.infinity_polling()
+    
