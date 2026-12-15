@@ -1,3 +1,4 @@
-pyTelegramBotAPI
-requests
-pytz
+python-telegram-bot==21.4
+yfinance
+pandas
+numpy
